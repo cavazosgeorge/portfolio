@@ -3,7 +3,9 @@ import { ArrowUpLeft } from "lucide-react";
 import { ColorModeToggle } from "@/components/layout/ColorModeToggle";
 import { Button } from "@/components/ui/button";
 import { getPortfolioUrl } from "@/lib/urls";
+import { useAuth } from "@/admin/AuthContext";
 export function BlogHeader() {
+  const { user, logout } = useAuth();
   return (
     <header className="site-header">
       <div className="page-shell header-inner">
@@ -25,6 +27,26 @@ export function BlogHeader() {
           <ColorModeToggle />
         </nav>
       </div>
+      {user?.isOwner && (
+        <nav
+          aria-label="Private navigation"
+          className="page-shell flex items-center gap-2 pb-3"
+        >
+          <Button asChild variant="ghost">
+            <Link to="/">Writing</Link>
+          </Button>
+          <Button asChild variant="secondary">
+            <Link to="/recipes">Recipes</Link>
+          </Button>
+          <Button
+            variant="ghost"
+            className="ml-auto"
+            onClick={() => void logout()}
+          >
+            Sign out
+          </Button>
+        </nav>
+      )}
     </header>
   );
 }

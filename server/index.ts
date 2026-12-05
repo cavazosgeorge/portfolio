@@ -4,13 +4,14 @@ import { logger } from "hono/logger";
 import { serveStatic } from "hono/bun";
 import { setCookie, deleteCookie, getCookie } from "hono/cookie";
 import { db, runMigrations } from "./db";
-import { createSession, deleteSession, verifyPassword, getUserById } from "./auth";
+import { createSession, deleteSession, verifyPassword, getUserById, isOwner } from "./auth";
 import { requireAuth } from "./middleware/auth";
 import { projects } from "./routes/projects";
 import { experience } from "./routes/experience";
 import { skills } from "./routes/skills";
 import { settings } from "./routes/settings";
 import { blog } from "./routes/blog";
+import { recipes } from "./routes/recipes";
 
 // Run migrations on startup
 runMigrations();
@@ -28,6 +29,10 @@ app.use(
 );
 
 // Auth routes
+app.use("/api/auth/*", async (c, next) => {
+  c.header("Cache-Control", "private, no-store");
+  await next();
+});
 app.post("/api/auth/login", async (c) => {
   const { email, password } = await c.req.json();
 
@@ -47,7 +52,7 @@ app.post("/api/auth/login", async (c) => {
     path: "/",
   });
 
-  return c.json({ user });
+  return c.json({ user: user && { ...user, isOwner: isOwner(user) } });
 });
 
 app.post("/api/auth/logout", async (c) => {
@@ -61,7 +66,7 @@ app.post("/api/auth/logout", async (c) => {
 
 app.get("/api/auth/me", requireAuth, (c) => {
   const user = c.get("user");
-  return c.json({ user });
+  return c.json({ user: { ...user, isOwner: isOwner(user) } });
 });
 
 // Public API routes are intentionally read-only. The route modules also power
@@ -85,6 +90,7 @@ app.route("/api/experience", experience);
 app.route("/api/skills", skills);
 app.route("/api/settings", settings);
 app.route("/api/blog", blog);
+app.route("/api/recipes", recipes);
 
 // Public contact form submission
 app.post("/api/contact", async (c) => {
@@ -475,6 +481,11 @@ app.get("/health", (c) => c.json({ status: "ok" }));
 
 // Serve static files in production
 if (process.env.NODE_ENV === "production") {
+  app.use("/recipes/*", async (c, next) => {
+    c.header("Cache-Control", "private, no-store");
+    c.header("X-Robots-Tag", "noindex, nofollow, noarchive");
+    await next();
+  });
   app.use("/*", serveStatic({ root: "./dist" }));
   app.get("*", serveStatic({ path: "./dist/index.html" }));
 }

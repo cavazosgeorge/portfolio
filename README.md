@@ -32,9 +32,17 @@ Coolify application `n48ssc88kgcow4s0ow4ksco8` watches `main`, builds `/Dockerfi
 
 SQLite lives at `/app/data/portfolio.db` in volume `n48ssc88kgcow4s0ow4ksco8-portfolio-data`. Never replace the volume with a repository or QA database. Take a consistent `VACUUM INTO` backup and record the running image before deployment. Compare content rows/ordering/flags afterward, allowing new user activity. Existing container startup rehashes the configured admin password; verify login and compare user identity separately from the salted password hash.
 
-This refactor needs no database migration. Roll back by deploying the previously verified source revision against the same persistent volume. The pre-refactor revision is `6163968d9626129bfa484e13e2d75a62cf8ae769`. The initial release backup is `/root/portfolio-backups/2026-09-22-ui/portfolio.db`. Preserve current data during an image rollback; restoring a database is a separate recovery action.
+Migrations run on startup. Migration `005_private_recipes.sql` adds a separate owner-scoped recipes table without changing public blog posts. Roll back application code against the same persistent volume; older images ignore the additional table. The pre-refactor revision is `6163968d9626129bfa484e13e2d75a62cf8ae769`. The initial release backup is `/root/portfolio-backups/2026-09-22-ui/portfolio.db`. Preserve current data during an image rollback; restoring a database is a separate recovery action.
 
 The release client reads the existing protected `~/.config/coolify/token` (or `COOLIFY_TOKEN`), never prints environment values, and leaves normal releases on `main`/`HEAD`. A rollback pins an exact commit; use `track-main` when deliberately restoring future branch tracking.
+
+## Private recipes
+
+On the blog host, sign in at `/admin/login` with the existing owner account. The Recipes navigation appears only for the account matching the configured `ADMIN_EMAIL`. `/recipes` lists that account's saved recipes; `/recipes/:slug` opens one. Direct links return to the recipe after sign-in. Cookies remain host-only, so the blog and portfolio each have their own sign-in session.
+
+Recipe reads require server-validated owner authentication, filter by owner ID, and return `Cache-Control: private, no-store` and `X-Robots-Tag: noindex, nofollow, noarchive`. Missing owner configuration denies access. Recipes are separate from public blog posts, and their text is never included in the frontend bundle or source repository. SQLite files and environment files are ignored by Git; local database snapshots are no longer tracked (historical commits are unchanged).
+
+Save content using `server/scripts/import-recipe.ts` with JSON on stdin. Required string fields are `id` (lowercase URL slug), `title`, `description`, `servings`, and Markdown `content`. Re-importing the same ID updates the existing owner's record. Keep the JSON outside this public repository. Back up production before a content import; never copy a local database over the production volume.
 
 ## Exact runnable commands
 
@@ -116,4 +124,35 @@ ssh -o BatchMode=yes root@178.156.183.58 \
 python3 ops/release.py rollback 6163968d9626129bfa484e13e2d75a62cf8ae769
 # After reviewing the intended next release, restore normal tracking without deploying:
 python3 ops/release.py track-main
+
+# Verify private recipe authentication, owner isolation, and import repeatability
+bun test tests/recipes.test.ts
+
+# Import a private recipe into the isolated local QA database
+read -r portfolio_recipe_json
+ADMIN_EMAIL=owner@example.test DB_PATH="$portfolio_qa_dir/portfolio.db" \
+  bun run server/scripts/import-recipe.ts < "$portfolio_recipe_json"
+
+# Import into the existing production volume after deploying the recipe feature
+# The remote container supplies its existing ADMIN_EMAIL; no credentials are copied.
+bash ops/backup-production.sh
+ssh -o BatchMode=yes root@178.156.183.58 \
+  'portfolio_container=$(docker ps --filter name=n48ssc88kgcow4s0ow4ksco8 --format "{{.Names}}"); test -n "$portfolio_container" && docker exec -i "$portfolio_container" bun run server/scripts/import-recipe.ts' \
+  < "$portfolio_recipe_json"
+
+# Anonymous visitors must receive 401, never recipe content
+curl -sS -o /dev/null -w '%{http_code}\n' \
+  https://www.blog.cavazosgeorge.com/api/recipes
+
+# Existing-server fallback if the REST token is unavailable (Coolify 4.7.10).
+# Uses the normal Coolify deployment queue over SSH, without credential changes.
+ssh -o BatchMode=yes root@178.156.183.58 \
+  'docker exec -i coolify php /dev/stdin status' < ops/release-ssh.php
+# Review status first to avoid duplicating an automatic deployment.
+portfolio_release_commit=$(git rev-parse HEAD)
+ssh -o BatchMode=yes root@178.156.183.58 \
+  "docker exec -i coolify php /dev/stdin deploy $portfolio_release_commit" < ops/release-ssh.php
+read -r portfolio_deployment_id
+ssh -o BatchMode=yes root@178.156.183.58 \
+  "docker exec -i coolify php /dev/stdin deployment $portfolio_deployment_id" < ops/release-ssh.php
 ```

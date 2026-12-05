@@ -30,6 +30,9 @@ const BlogHome = lazy(() =>
 const BlogPost = lazy(() =>
   import("./blog/BlogPost").then((module) => ({ default: module.BlogPost })),
 );
+const Recipes = lazy(() =>
+  import("./blog/Recipes").then((module) => ({ default: module.Recipes })),
+);
 
 function isBlogSubdomain(): boolean {
   const hostname = window.location.hostname;
@@ -95,8 +98,18 @@ function App() {
                 <>
                   <Route path="/" element={<BlogLayout />}>
                     <Route index element={<BlogHome />} />
+                    <Route path="recipes" element={<Recipes />} />
+                    <Route path="recipes/:slug" element={<Recipes />} />
                     <Route path=":slug" element={<BlogPost />} />
                   </Route>
+                  <Route
+                    path="/admin/login"
+                    element={
+                      <CmsProvider>
+                        <Login defaultDestination="/recipes" />
+                      </CmsProvider>
+                    }
+                  />
                 </>
               ) : (
                 // Main portfolio routes

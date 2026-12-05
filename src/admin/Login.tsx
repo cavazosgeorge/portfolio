@@ -1,15 +1,20 @@
 import { useState } from "react";
 import { Box, Container, VStack, Text, Input, Button } from "@chakra-ui/react";
 import { useAuth } from "./AuthContext";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
-export function Login() {
+export function Login({
+  defaultDestination = "/admin",
+}: {
+  defaultDestination?: string;
+}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -20,7 +25,13 @@ export function Login() {
     setLoading(false);
 
     if (success) {
-      navigate("/admin");
+      const returnTo = location.state?.returnTo;
+      navigate(
+        typeof returnTo === "string" && /^\/recipes(?:\/|$)/.test(returnTo)
+          ? returnTo
+          : defaultDestination,
+        { replace: true },
+      );
     } else {
       setError("Invalid email or password");
     }
@@ -53,7 +64,9 @@ export function Login() {
             )}
 
             <Box w="100%">
-              <label className="form-label" htmlFor="admin-email">Email</label>
+              <label className="form-label" htmlFor="admin-email">
+                Email
+              </label>
               <Input
                 id="admin-email"
                 name="email"
@@ -74,7 +87,9 @@ export function Login() {
             </Box>
 
             <Box w="100%">
-              <label className="form-label" htmlFor="admin-password">Password</label>
+              <label className="form-label" htmlFor="admin-password">
+                Password
+              </label>
               <Input
                 id="admin-password"
                 name="password"

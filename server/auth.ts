@@ -5,6 +5,11 @@ import { db } from "./db";
 
 const SESSION_DURATION = 7 * 24 * 60 * 60 * 1000; // 7 days
 
+export function isOwner(user: { email: string }): boolean {
+  const ownerEmail = process.env.ADMIN_EMAIL;
+  return Boolean(ownerEmail && user.email === ownerEmail);
+}
+
 export async function createSession(userId: number): Promise<string> {
   const sessionId = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + SESSION_DURATION).toISOString();

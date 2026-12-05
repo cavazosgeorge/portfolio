@@ -12,6 +12,15 @@ dist
 dist-ssr
 *.local
 
+# Private runtime data and environment configuration
+data/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+!.env.example
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

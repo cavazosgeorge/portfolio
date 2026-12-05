@@ -3,6 +3,7 @@ import { createContext, useContext, useState, useEffect, ReactNode } from "react
 interface User {
   id: number;
   email: string;
+  isOwner: boolean;
 }
 
 interface AuthContextType {
@@ -27,6 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(data.user);
         }
       })
+      .catch(() => setUser(null))
       .finally(() => setLoading(false));
   }, []);
 
